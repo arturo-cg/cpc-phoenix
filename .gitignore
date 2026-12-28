@@ -1,6 +1,9 @@
-/Src/.vs/
+.vs/
 *.vcxproj.user
 *.aps
 /Obj/
+/build/
+/out/
+CMakeUserPresets.json
 /Bin/CPCPhoenix/*
 !/Bin/CPCPhoenix/Roms/

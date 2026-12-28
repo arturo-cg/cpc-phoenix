@@ -24,11 +24,62 @@ Get the latest release [here](https://github.com/arturo-cg/cpc-phoenix/releases/
 
 ## Building
 
-Open `Src\CPCPhoenix.sln` in Visual Studio 2022, pick your platform and
-configuration, and build.
+CPCPhoenix builds with **CMake 3.31 or later**, **Ninja**, and the **MSVC**
+compiler on Windows. Any MSVC installation works, such as Visual Studio or the
+Build Tools with the C++ workload. Ninja and CMake ship with Visual Studio and
+are also available from their own websites.
 
-Output executables are named `CPCPhoenix_{Platform}_{Configuration}.exe`
-(e.g. `CPCPhoenix_x64_Release.exe`).
+Both x64 (the default) and 32-bit x86 (Win32) builds are supported, in Debug
+and Release configurations.
+
+### Command line
+
+Open a shell with the MSVC environment loaded, such as a *Developer PowerShell*
+or *x64 Native Tools* prompt. It puts `cmake`, `ninja` and `cl` on `PATH`.
+Use the **x86** environment for the 32-bit presets.
+
+```powershell
+cmake --preset windows-x64
+cmake --build --preset windows-x64-release --parallel
+```
+
+The available configure and build presets are:
+
+| Architecture | Shell environment | Configure preset | Build presets |
+| --- | --- | --- | --- |
+| x64 | x64 | `windows-x64` | `windows-x64-debug`, `windows-x64-release` |
+| x86 (Win32) | x86 | `windows-win32` | `windows-win32-debug`, `windows-win32-release` |
+
+Run the configure preset once before using its build presets. Intermediate files
+are kept under `build\`, and output executables are written to `Bin\CPCPhoenix\`,
+named `CPCPhoenix_{Platform}_{Configuration}.exe` (e.g.
+`CPCPhoenix_x64_Release.exe`).
+
+If a preset is run from the wrong environment (for example, a 32-bit preset
+from an x64 shell), configuration stops with a message explaining which
+environment to use.
+
+### IDEs
+
+Any IDE that supports CMake presets can open the repository root directly:
+
+- **Visual Studio:** *File > Open > Folder*, then pick the build preset in the
+  configuration dropdown.
+- **CLion, Qt Creator, VS Code (with the CMake Tools extension):** open the
+  folder and select the preset.
+
+Visual Studio automatically uses the directory containing the target executable
+as the debugger working directory. Since executables are written to
+`Bin\CPCPhoenix\`, no extra debugger configuration is needed there. Other IDEs
+may require setting the working directory explicitly in their run/debug
+configuration.
+
+If Visual Studio restores a preset but Build fails immediately with an empty
+configuration name and no CMake output, select another preset and then reselect
+the desired one. Alternatively, use *Project > Configure* for the selected
+preset before building.
+
+No IDE-generated solution or project files are needed or committed.
 
 ### Runtime requirements
 
