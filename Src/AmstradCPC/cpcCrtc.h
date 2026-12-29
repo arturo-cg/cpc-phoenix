@@ -1,15 +1,8 @@
-//------------------------------------------------------------------------------
-//------------------------------------------------------------------------------
-
-#ifndef _CPCCRTC_H_
-#define _CPCCRTC_H_
-
+#pragma once
 
 #include "cpcSubSystem.h"
 
-
 namespace CPC {
-
 
     /**
     ** It emulates the 6845 CRTC chip. It was built by several manufacturers (UMC, Hitachi, Motorola and Amstrad) with slight
@@ -53,10 +46,10 @@ namespace CPC {
             INVALID_REGISTER = 0xFFFFFFFF
         };
 
-        struct SGeneratedAddress
+        struct GeneratedAddress
         {
-            cpcWord MA;    // Memory Address, 14 bits.
-            cpcByte RA;    // Raster Address, 5 bits.
+            cpcWord ma;    // Memory Address, 14 bits.
+            cpcByte ra;    // Raster Address, 5 bits.
         };
 
         struct Snapshot
@@ -65,81 +58,73 @@ namespace CPC {
             cpcByte registers[NUM_REGISTERS];   // Register values.
         };
 
-        CCrtc(CMachine *pMachine);
-        virtual                ~CCrtc() { FreeVars(); }
+        CCrtc(CMachine *machine);
+        virtual ~CCrtc() { FreeVars(); }
 
         /** Resets the subsystem. */
-        virtual void            Reset();
+        virtual void Reset();
 
         /** Takes a snapshot of the current state of the device. */
-        void                    TakeSnapshot(Snapshot* snapshot) const;
+        void TakeSnapshot(Snapshot* snapshot) const;
         /** Applies the values from the specified snaphot. */
-        void                    ApplySnapshot(const Snapshot& snapshot);
+        void ApplySnapshot(const Snapshot& snapshot);
 
         /** Returns the current value of the given internal register. */
-        inline cpcByte          GetRegisterValue(ERegister eRegister) const { return m_anRegisters[eRegister]; }
+        inline cpcByte GetRegisterValue(ERegister reg) const { return m_registers[reg]; }
 
         /** Returns the current state of the DISPLAY_ENABLED signal.
         *** On the CPC, the Gate-Array uses it to generate video signal. If enabled, it reads pixel data from RAM. Otherwise, it uses the border color. */
-        bool                    GetDisplayEnabledState() const { return (m_bDisplayEnabledH && m_bDisplayEnabledV); }
+        bool GetDisplayEnabledState() const { return (m_displayEnabledH && m_displayEnabledV); }
         /** Returns the current state of the HSYNC signal. */
-        bool                    GetHSyncState() const { return m_bHSyncState; }
+        bool GetHSyncState() const { return m_hSyncState; }
         /** Returns the current state of the VSYNC signal. */
-        bool                    GetVSyncState() const { return m_bVSyncState; }
+        bool GetVSyncState() const { return m_vSyncState; }
         /** Returns the current value of the Horizontal Character Counter (a.k.a. HCC or C0). */
-        cpcByte                 GetCurrentHCharacter() const { return m_nCurrentHCharacter; }
+        cpcByte GetHcc() const { return m_hcc; }
         /** Returns the current value of the Vertical Character Counter (a.k.a. VCC or C4). */
-        cpcByte                 GetCurrentVCharacter() const { return m_nCurrentVCharacter; }
+        cpcByte GetVcc() const { return m_vcc; }
         /** Returns the current value of the Vertical Scan Line Counter (a.k.a. VLC or C9). */
-        cpcByte                 GetCurrentScanLine() const { return m_nCurrentScanLine; }
+        cpcByte GetVlc() const { return m_vlc; }
         /** Returns the current memory address. */
-        const SGeneratedAddress& GetCurrentAddress() const { return m_currentAddress; }
+        const GeneratedAddress& GetCurrentAddress() const { return m_currentAddress; }
 
         /** We are notified that another subsytem is trying to write a byte to us.
         *** Usually it's the CPU through an OUT instruction. */
-        virtual void            RespondToWritePortRequest(cpcWord nPort, cpcByte nValue);
+        virtual void RespondToWritePortRequest(cpcWord port, cpcByte value);
 
         /** Runs the CRTC for the given number of cycles. */
-        void                    Run(unsigned nNumCycles);
-
+        void Run(unsigned numCycles);
 
     private:
 
-        typedef                 CSubSystem                inherited;
+        typedef CSubSystem inherited;
 
-        static const cpcByte    s_registerMasks[NUM_REGISTERS];
+        static const cpcByte s_registerMasks[NUM_REGISTERS];
 
+        void ResetVars();
+        void FreeVars();
 
-        void                    ResetVars();
-        void                    FreeVars();
+        void SelectRegister(ERegister reg);
+        void WriteSelectedRegister(cpcByte value);
 
-        void                    SelectRegister(ERegister eRegister);
-        void                    WriteSelectedRegister(cpcByte nValue);
-
-        void                    UpdateHorizontal();
-        void                    UpdateVertical();
-
+        void UpdateHorizontal();
+        void UpdateVertical();
 
         /** The internal registers. */
-        cpcByte                 m_anRegisters[NUM_REGISTERS];
+        cpcByte m_registers[NUM_REGISTERS];
         /** The currently selected internal register. */
-        ERegister               m_eSelectedRegister;
+        ERegister m_selectedRegister;
 
-        cpcByte                 m_nCurrentHCharacter;       // A.k.a. HCC or C0.
-        cpcByte                 m_nCurrentVCharacter;       // A.k.a. VCC or C4.
-        cpcByte                 m_nCurrentScanLine;         // A.k.a. VLC or C9.
-        cpcByte                 m_nScanLinesForVSyncOff;
-        cpcByte                 m_nExtraScanLinesCounter;
-        SGeneratedAddress       m_currentAddress;
-
-        bool                    m_bDisplayEnabledH;
-        bool                    m_bDisplayEnabledV;
-        bool                    m_bHSyncState;
-        bool                    m_bVSyncState;
-
+        cpcByte m_hcc; // Horizontal Character Counter (HCC, C0).
+        cpcByte m_vcc; // Vertical Character Counter (VCC, C4).
+        cpcByte m_vlc; // Raster / scan line within character row (VLC, C9).
+        cpcByte m_vsc; // Vertical Sync Counter (VSC, C3h): counts down remaining VSYNC scan lines.
+        cpcByte m_vtac; // Vertical Total Adjust Counter (VTAC, C5): counts down extra scan lines from R5.
+        GeneratedAddress m_currentAddress;
+        bool m_displayEnabledH;
+        bool m_displayEnabledV;
+        bool m_hSyncState;
+        bool m_vSyncState;
     };
 
-
 } //namespace CPC
-
-#endif // _CPCCRTC_H_

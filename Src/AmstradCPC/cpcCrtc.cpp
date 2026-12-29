@@ -38,7 +38,7 @@ namespace CPC {
     /**
     **
     */
-    CCrtc::CCrtc(CMachine *pMachine) : inherited(pMachine)
+    CCrtc::CCrtc(CMachine *machine) : inherited(machine)
     {
         Reset();
     }
@@ -49,23 +49,23 @@ namespace CPC {
     */
     void CCrtc::ResetVars()
     {
-        m_eSelectedRegister = HORIZONTAL_TOTAL;
-        m_nCurrentHCharacter = 0;
-        m_nCurrentVCharacter = 0;
-        m_nCurrentScanLine = 0;
-        m_nExtraScanLinesCounter = 0;
-        m_nScanLinesForVSyncOff = 0;
-        m_bDisplayEnabledH = true;
-        m_bDisplayEnabledV = true;
-        m_bHSyncState = false;
-        m_bVSyncState = false;
+        m_selectedRegister = HORIZONTAL_TOTAL;
+        m_hcc = 0;
+        m_vcc = 0;
+        m_vlc = 0;
+        m_vtac = 0;
+        m_vsc = 0;
+        m_displayEnabledH = true;
+        m_displayEnabledV = true;
+        m_hSyncState = false;
+        m_vSyncState = false;
 
         for (int i = 0; i < NUM_REGISTERS; i++)
         {
-            m_anRegisters[i] = 0;
+            m_registers[i] = 0;
         }
-        m_anRegisters[HORIZONTAL_TOTAL] = 63;
-        m_anRegisters[VERTICAL_TOTAL] = 38;
+        m_registers[HORIZONTAL_TOTAL] = 63;
+        m_registers[VERTICAL_TOTAL] = 38;
     }
 
     //----------------------------------------------------------------------------
@@ -93,8 +93,8 @@ namespace CPC {
     */
     void CCrtc::TakeSnapshot(Snapshot* snapshot) const
     {
-        snapshot->selectedRegister = m_eSelectedRegister;
-        std::copy(std::begin(m_anRegisters), std::end(m_anRegisters), std::begin(snapshot->registers));
+        snapshot->selectedRegister = m_selectedRegister;
+        std::copy(std::begin(m_registers), std::end(m_registers), std::begin(snapshot->registers));
     }
 
     //----------------------------------------------------------------------------
@@ -103,19 +103,19 @@ namespace CPC {
     */
     void CCrtc::ApplySnapshot(const Snapshot& snapshot)
     {
-        m_eSelectedRegister = snapshot.selectedRegister;
-        std::copy(std::begin(snapshot.registers), std::end(snapshot.registers), std::begin(m_anRegisters));
+        m_selectedRegister = snapshot.selectedRegister;
+        std::copy(std::begin(snapshot.registers), std::end(snapshot.registers), std::begin(m_registers));
     }
 
     //----------------------------------------------------------------------------
     /**
     **
     */
-    void CCrtc::SelectRegister(ERegister eRegister)
+    void CCrtc::SelectRegister(ERegister reg)
     {
-        if (eRegister != INVALID_REGISTER)
+        if (reg != INVALID_REGISTER)
         {
-            m_eSelectedRegister = eRegister;
+            m_selectedRegister = reg;
         }
     }
 
@@ -123,19 +123,19 @@ namespace CPC {
     /**
     **
     */
-    void CCrtc::WriteSelectedRegister(cpcByte nValue)
+    void CCrtc::WriteSelectedRegister(cpcByte value)
     {
-        KMASSERT(m_eSelectedRegister < NUM_REGISTERS);
-        m_anRegisters[m_eSelectedRegister] = nValue & s_registerMasks[m_eSelectedRegister];
+        KMASSERT(m_selectedRegister < NUM_REGISTERS);
+        m_registers[m_selectedRegister] = value & s_registerMasks[m_selectedRegister];
     }
 
     //----------------------------------------------------------------------------
     /**
     **
     */
-    void CCrtc::Run(unsigned nNumCycles)
+    void CCrtc::Run(unsigned numCycles)
     {
-        for (unsigned i = 0; i < nNumCycles; i++)
+        for (unsigned i = 0; i < numCycles; i++)
         {
             // Advance 1 character per 1us cycle.
             UpdateHorizontal();
@@ -149,17 +149,17 @@ namespace CPC {
     void CCrtc::UpdateHorizontal()
     {
         // Advance 1 character.
-        m_nCurrentHCharacter++;
-        m_currentAddress.MA++;
+        m_hcc++;
+        m_currentAddress.ma++;
 
-        cpcByte horizontalTotal = m_anRegisters[HORIZONTAL_TOTAL] + 1;
-        cpcByte horizontalSyncEnd = m_anRegisters[HORIZONTAL_SYNC_POSITION] + (m_anRegisters[SYNC_WIDTHS] & 0x0F);
+        cpcByte horizontalTotal = m_registers[HORIZONTAL_TOTAL] + 1;
+        cpcByte horizontalSyncEnd = m_registers[HORIZONTAL_SYNC_POSITION] + (m_registers[SYNC_WIDTHS] & 0x0F);
 
         // Update signals depending on where we are in the scan line.
-        bool atHorizontalTotal = (m_nCurrentHCharacter == horizontalTotal);
-        bool atHorizontalDisplayed = (m_nCurrentHCharacter == m_anRegisters[HORIZONTAL_DISPLAYED]);
-        bool atHorizontalSyncBegin = (m_nCurrentHCharacter == m_anRegisters[HORIZONTAL_SYNC_POSITION]);
-        bool atHorizontalSyncEnd = (m_nCurrentHCharacter == horizontalSyncEnd);
+        bool atHorizontalTotal = (m_hcc == horizontalTotal);
+        bool atHorizontalDisplayed = (m_hcc == m_registers[HORIZONTAL_DISPLAYED]);
+        bool atHorizontalSyncBegin = (m_hcc == m_registers[HORIZONTAL_SYNC_POSITION]);
+        bool atHorizontalSyncEnd = (m_hcc == horizontalSyncEnd);
 
         if (atHorizontalDisplayed)
         {
@@ -167,13 +167,13 @@ namespace CPC {
             // Display is enabled (horizontally) if character column is in the range [0, HORIZONTAL_DISPLAYED).
             // When enabled, Gate-Array reads bytes from RAM to generate video signal.
             // When disabled, Gate-Array uses border color to generate video signal.
-            m_bDisplayEnabledH = false;
+            m_displayEnabledH = false;
         }
 
         if (atHorizontalSyncBegin)     // At HSYNC's rising edge?
         {
             // Monitor starts moving its beam to the beginning of next raster line.
-            m_bHSyncState = true;
+            m_hSyncState = true;
             // Notify the Gate Array that HSYNC's rising edge just occured.
             GetMachine()->GetGateArray()->OnCrtcHSyncBegin();
         }
@@ -183,7 +183,7 @@ namespace CPC {
         {
             // Monitor starts rasterizing next raster line (note that the CRTC remains on the current scan line for a few more characters).
             // DISPLAY_ENABLED signal is still OFF, which means the left border is starting to be rasterized.
-            m_bHSyncState = false;
+            m_hSyncState = false;
             // Notify the Gate Array that HSYNC's falling edge just occured. The Gate Array uses HSYNC and VSYNC to generate interrupts.
             GetMachine()->GetGateArray()->OnCrtcHSyncEnd();
         }
@@ -194,10 +194,10 @@ namespace CPC {
             // Gate-Array starts reading bytes from RAM to generate video signal (if vertical position is in visible area too).
             // Re-enable display.
             // Edge case: If Horizontal Displayed (R1) == 0, don't re-enable display.
-            m_bDisplayEnabledH = (m_anRegisters[HORIZONTAL_DISPLAYED] != 0);
+            m_displayEnabledH = (m_registers[HORIZONTAL_DISPLAYED] != 0);
             // Move to next scan line.
-            m_nCurrentHCharacter = 0;
-            m_currentAddress.MA -= horizontalTotal;
+            m_hcc = 0;
+            m_currentAddress.ma -= horizontalTotal;
             UpdateVertical();
         }
     }
@@ -210,56 +210,56 @@ namespace CPC {
     {
         bool atEndOfCrtcFrame = false;
 
-        if (m_nExtraScanLinesCounter <= 0)      // If *not* currently adding extra scan lines at the end of the current CRTC frame...
+        if (m_vtac <= 0)      // If *not* currently adding extra scan lines at the end of the current CRTC frame...
         {
             // Advance 1 scan line.
-            m_nCurrentScanLine++;
-            m_currentAddress.RA++;
+            m_vlc++;
+            m_currentAddress.ra++;
 
             // If VSYNC is active, check whether it is time for it to go inactive.
-            if (m_bVSyncState)
+            if (m_vSyncState)
             {
-                m_nScanLinesForVSyncOff--;
-                if (m_nScanLinesForVSyncOff == 0)
+                m_vsc--;
+                if (m_vsc == 0)
                 {
                     // Monitor starts rasterizing top raster line (note that CRTC doesn't reset character row count yet).
                     // Also, DISPLAY_ENABLED signal is still OFF, which means the top border is starting to be rasterized.
-                    m_bVSyncState = false;
+                    m_vSyncState = false;
                     // Notify the Gate Array that VSYNC's falling edge just occured. The Gate Array uses HSYNC and VSYNC to generate interrupts.
                     GetMachine()->GetGateArray()->OnCrtcVSyncEnd();
                 }
             }
 
             // Is it time to advance to the next character row?
-            cpcByte nMaximumScanLineAddress = m_anRegisters[MAXIMUM_SCAN_LINE_ADDRESS] + 1;
-            if (m_nCurrentScanLine == nMaximumScanLineAddress)
+            cpcByte scanLinesPerRow = m_registers[MAXIMUM_SCAN_LINE_ADDRESS] + 1;
+            if (m_vlc == scanLinesPerRow)
             {
                 // Advance 1 character row.
-                m_nCurrentVCharacter = (m_nCurrentVCharacter + 1) & 0x7F;   // VCC is a 7-bit counter, e.g. it wraps around after 127.
-                m_currentAddress.MA += m_anRegisters[HORIZONTAL_DISPLAYED];
-                m_currentAddress.RA = 0;
-                m_nCurrentScanLine = 0;
+                m_vcc = (m_vcc + 1) & 0x7F;   // VCC is a 7-bit counter, e.g. it wraps around after 127.
+                m_currentAddress.ma += m_registers[HORIZONTAL_DISPLAYED];
+                m_currentAddress.ra = 0;
+                m_vlc = 0;
 
                 // Update signals depending on where we are in the frame.
-                bool atVerticalDisplayed = (m_nCurrentVCharacter == m_anRegisters[VERTICAL_DISPLAYED]);
-                bool atVerticalTotal = (m_nCurrentVCharacter == (m_anRegisters[VERTICAL_TOTAL] + 1));
+                bool atVerticalDisplayed = (m_vcc == m_registers[VERTICAL_DISPLAYED]);
+                bool atVerticalTotal = (m_vcc == (m_registers[VERTICAL_TOTAL] + 1));
                 // HACK - If R7 (Vertical Sync Position) == 0, force it to happen at the same time as R4 + 1 (Vertical Total) so that VSYNC goes active and later inactive properly.
-                bool atVerticalSyncStart = (m_anRegisters[VERTICAL_SYNC_POSITION] != 0 ? m_nCurrentVCharacter == m_anRegisters[VERTICAL_SYNC_POSITION] : atVerticalTotal);
+                bool atVerticalSyncStart = (m_registers[VERTICAL_SYNC_POSITION] != 0 ? m_vcc == m_registers[VERTICAL_SYNC_POSITION] : atVerticalTotal);
 
                 if (atVerticalDisplayed)
                 {
                     // Disable display.
-                    m_bDisplayEnabledV = false;
+                    m_displayEnabledV = false;
                 }
 
                 if (atVerticalSyncStart)    // At VSYNC rising edge?
                 {
                     // Monitor starts moving its beam to the beginning of top raster line.
-                    m_bVSyncState = true;
-                    m_nScanLinesForVSyncOff = (m_anRegisters[SYNC_WIDTHS] & 0xF0) >> 4;
-                    if (m_nScanLinesForVSyncOff == 0)
+                    m_vSyncState = true;
+                    m_vsc = (m_registers[SYNC_WIDTHS] & 0xF0) >> 4;
+                    if (m_vsc == 0)
                     {
-                        m_nScanLinesForVSyncOff = 16;
+                        m_vsc = 16;
                     }
                     // Notify the Gate Array that VSYNC's rising edge just occured.
                     GetMachine()->GetGateArray()->OnCrtcVSyncBegin();
@@ -268,10 +268,10 @@ namespace CPC {
                 if (atVerticalTotal)    // At the end of current CRTC frame?
                 {
                     // If Vertical Total Adjust (R5) > 0, we need to add a few extra scan lines before ending the current CRTC frame.
-                    if (m_anRegisters[VERTICAL_TOTAL_ADJUST] > 0)
+                    if (m_registers[VERTICAL_TOTAL_ADJUST] > 0)
                     {
                         // Add the requested extra scan lines.
-                        m_nExtraScanLinesCounter = m_anRegisters[VERTICAL_TOTAL_ADJUST];
+                        m_vtac = m_registers[VERTICAL_TOTAL_ADJUST];
                     }
                     else
                     {
@@ -284,8 +284,8 @@ namespace CPC {
         else
         {
             // We are adding extra scan lines at the start of the frame (i.e. right after VSYNC goes off) as per the value contained in R5 (VERTICAL TOTAL ADJUST).
-            m_nExtraScanLinesCounter--;
-            if (m_nExtraScanLinesCounter == 0)
+            m_vtac--;
+            if (m_vtac == 0)
             {
                 // End current CRTC frame.
                 atEndOfCrtcFrame = true;
@@ -297,9 +297,9 @@ namespace CPC {
         {
             // At this point, monitor raster is right past the top border vertically and right past the left border horizontally.
             // Re-enable display.
-            m_bDisplayEnabledV = true;
-            m_nCurrentVCharacter = 0;
-            m_currentAddress.MA = (m_anRegisters[START_ADDRESS_HIGH] << 8) | m_anRegisters[START_ADDRESS_LOW];
+            m_displayEnabledV = true;
+            m_vcc = 0;
+            m_currentAddress.ma = (m_registers[START_ADDRESS_HIGH] << 8) | m_registers[START_ADDRESS_LOW];
         }
     }
 
@@ -307,14 +307,14 @@ namespace CPC {
     /**
     **
     */
-    void CCrtc::RespondToWritePortRequest(cpcWord nPort, cpcByte nValue)
+    void CCrtc::RespondToWritePortRequest(cpcWord port, cpcByte value)
     {
         //
         // CRTC port --> Bit 14 == 0
         //
 
         // CRTC port?
-        if (!(nPort & 0x4000))    // If bit 14 is cleared...
+        if (!(port & 0x4000))    // If bit 14 is cleared...
         {
             // Bits 9,8 select the function:
             //   0,0 --> Register select
@@ -322,12 +322,12 @@ namespace CPC {
             //   1,0 --> *Read-only* (depends on the model of the 6845 chip)
             //   1,1 --> *Read-only* (depends on the model of the 6845 chip)
 
-            switch ((nPort & 0x0300) >> 8)
+            switch ((port & 0x0300) >> 8)
             {
                 // Register select
-                case 0:     SelectRegister(nValue < NUM_REGISTERS ? (ERegister)nValue : INVALID_REGISTER); break;
+                case 0:     SelectRegister(value < NUM_REGISTERS ? (ERegister)value : INVALID_REGISTER); break;
                     // Register write
-                case 1:     WriteSelectedRegister(nValue); break;
+                case 1:     WriteSelectedRegister(value); break;
                     // *Read-only* (depends on the model of the 6845 chip)
                 case 2:     /* ... */; break;
                     // *Read-only* (depends on the model of the 6845 chip)

@@ -532,9 +532,9 @@ void Debugger::DrawCrtc()
     address = CPC::CGateArray::ConvertCrtcAddressToCpc(word, 0);
     DrawUnsignedWord("R16|R17", word, labelOverValue, "Lightpen Address = %04hX", address); /*ImGui::SameLine();*/
     // Internal counters.
-    byte = crtc->GetCurrentHCharacter(); DrawUnsignedByte("HCC", byte, labelOverValue, "Horizontal Character Counter (C0) = %d", byte); ImGui::SameLine();
-    byte = crtc->GetCurrentVCharacter(); DrawUnsignedByte("VCC", byte, labelOverValue, "Vertical Character Counter (C4) = %d", byte); ImGui::SameLine();
-    byte = crtc->GetCurrentScanLine(); DrawUnsignedByte("VLC", byte, labelOverValue, "Vertical Scan Line Counter (C9) = %d", byte); ImGui::SameLine();
+    byte = crtc->GetHcc(); DrawUnsignedByte("HCC", byte, labelOverValue, "Horizontal Character Counter (C0) = %d", byte); ImGui::SameLine();
+    byte = crtc->GetVcc(); DrawUnsignedByte("VCC", byte, labelOverValue, "Vertical Character Counter (C4) = %d", byte); ImGui::SameLine();
+    byte = crtc->GetVlc(); DrawUnsignedByte("VLC", byte, labelOverValue, "Vertical Scan Line Counter (C9) = %d", byte); ImGui::SameLine();
     // HSync and VSync states.
     bool flag;
     flag = crtc->GetHSyncState(); ImGui::Checkbox("HSync", const_cast<bool*>(&flag)); ImGui::SameLine();
