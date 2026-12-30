@@ -51,6 +51,7 @@ namespace CPC {
     {
         m_selectedRegister = HORIZONTAL_TOTAL;
         m_hcc = 0;
+        m_hsc = 0;
         m_vcc = 0;
         m_vlc = 0;
         m_vtac = 0;
@@ -152,16 +153,8 @@ namespace CPC {
         m_hcc++;
         m_currentAddress.ma++;
 
-        cpcByte horizontalTotal = m_registers[HORIZONTAL_TOTAL] + 1;
-        cpcByte horizontalSyncEnd = m_registers[HORIZONTAL_SYNC_POSITION] + (m_registers[SYNC_WIDTHS] & 0x0F);
-
-        // Update signals depending on where we are in the scan line.
-        bool atHorizontalTotal = (m_hcc == horizontalTotal);
-        bool atHorizontalDisplayed = (m_hcc == m_registers[HORIZONTAL_DISPLAYED]);
-        bool atHorizontalSyncBegin = (m_hcc == m_registers[HORIZONTAL_SYNC_POSITION]);
-        bool atHorizontalSyncEnd = (m_hcc == horizontalSyncEnd);
-
-        if (atHorizontalDisplayed)
+        // Check for end of displayed area
+        if (m_hcc == m_registers[HORIZONTAL_DISPLAYED])
         {
             // Disable display.
             // Display is enabled (horizontally) if character column is in the range [0, HORIZONTAL_DISPLAYED).
@@ -170,25 +163,9 @@ namespace CPC {
             m_displayEnabledH = false;
         }
 
-        if (atHorizontalSyncBegin)     // At HSYNC's rising edge?
-        {
-            // Monitor starts moving its beam to the beginning of next raster line.
-            m_hSyncState = true;
-            // Notify the Gate Array that HSYNC's rising edge just occured.
-            GetMachine()->GetGateArray()->OnCrtcHSyncBegin();
-        }
-
-        if (atHorizontalSyncEnd ||                                          // At HSYNC's falling edge?
-            (atHorizontalTotal && (horizontalSyncEnd > horizontalTotal)))   // At H Total and H Sync finishes *after* H Total.
-        {
-            // Monitor starts rasterizing next raster line (note that the CRTC remains on the current scan line for a few more characters).
-            // DISPLAY_ENABLED signal is still OFF, which means the left border is starting to be rasterized.
-            m_hSyncState = false;
-            // Notify the Gate Array that HSYNC's falling edge just occured. The Gate Array uses HSYNC and VSYNC to generate interrupts.
-            GetMachine()->GetGateArray()->OnCrtcHSyncEnd();
-        }
-
-        if (atHorizontalTotal)
+        // Check for end of a CRTC scan line
+        cpcByte horizontalTotal = m_registers[HORIZONTAL_TOTAL] + 1;
+        if (m_hcc == horizontalTotal)
         {
             // At this point, monitor raster is right past the left border.
             // Gate-Array starts reading bytes from RAM to generate video signal (if vertical position is in visible area too).
@@ -199,6 +176,40 @@ namespace CPC {
             m_hcc = 0;
             m_currentAddress.ma -= horizontalTotal;
             UpdateVertical();
+        }
+
+        // Check for HSYNC start/end
+        cpcByte hSyncWidth = (m_registers[SYNC_WIDTHS] & 0x0F);
+        if (!m_hSyncState)      // If HSYNC is currently *not* active...
+        {
+            // Check for HSYNC start position
+            if (m_hcc == m_registers[HORIZONTAL_SYNC_POSITION])     // At HSYNC's rising edge?
+            {
+                // Start of HSYNC detected.
+                // Edge case: HSYNC Width is 0
+                if (hSyncWidth > 0)
+                {
+                    // Monitor starts moving its beam to the beginning of next raster line.
+                    m_hSyncState = true;
+                    m_hsc = 0;
+                    // Notify the Gate Array that HSYNC's rising edge just occured.
+                    GetMachine()->GetGateArray()->OnCrtcHSyncBegin();
+                }
+            }
+        }
+        else
+        {
+            // Check for HSYNC end position
+            m_hsc = (m_hsc + 1) & 0x0F;
+
+            if (m_hsc == hSyncWidth)
+            {
+                // Monitor starts rasterizing next raster line (note that the CRTC remains on the current scan line for a few more characters).
+                // DISPLAY_ENABLED signal is still OFF, which means the left border is starting to be rasterized.
+                m_hSyncState = false;
+                // Notify the Gate Array that HSYNC's falling edge just occured. The Gate Array uses HSYNC and VSYNC to generate interrupts.
+                GetMachine()->GetGateArray()->OnCrtcHSyncEnd();
+            }
         }
     }
 

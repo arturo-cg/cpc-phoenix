@@ -115,11 +115,12 @@ namespace CPC {
         /** The currently selected internal register. */
         ERegister m_selectedRegister;
 
-        cpcByte m_hcc; // Horizontal Character Counter (HCC, C0).
-        cpcByte m_vcc; // Vertical Character Counter (VCC, C4).
-        cpcByte m_vlc; // Raster / scan line within character row (VLC, C9).
-        cpcByte m_vsc; // Vertical Sync Counter (VSC, C3h): counts down remaining VSYNC scan lines.
-        cpcByte m_vtac; // Vertical Total Adjust Counter (VTAC, C5): counts down extra scan lines from R5.
+        cpcByte m_hcc;      // Horizontal Character Counter (HCC, C0).
+        cpcByte m_hsc;      // Horizontal Sync Counter (HSC, C3l): counts character clocks since HSYNC started.
+        cpcByte m_vcc;      // Vertical Character Counter (VCC, C4).
+        cpcByte m_vlc;      // Raster / scan line within character row (VLC, C9).
+        cpcByte m_vsc;      // Vertical Sync Counter (VSC, C3h): counts down remaining VSYNC scan lines.
+        cpcByte m_vtac;     // Vertical Total Adjust Counter (VTAC, C5): counts down extra scan lines from R5.
         GeneratedAddress m_currentAddress;
         bool m_displayEnabledH;
         bool m_displayEnabledV;
