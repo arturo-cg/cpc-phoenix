@@ -109,6 +109,7 @@ namespace CPC {
 
         void UpdateHorizontal();
         void UpdateVertical();
+        void HandleEndOfFrame();
 
         /** The internal registers. */
         cpcByte m_registers[NUM_REGISTERS];

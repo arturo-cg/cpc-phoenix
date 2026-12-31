@@ -191,7 +191,6 @@ namespace CPC {
                 {
                     // Monitor starts moving its beam to the beginning of next raster line.
                     m_hSyncState = true;
-                    m_hsc = 0;
                     // Notify the Gate Array that HSYNC's rising edge just occured.
                     GetMachine()->GetGateArray()->OnCrtcHSyncBegin();
                 }
@@ -207,6 +206,7 @@ namespace CPC {
                 // Monitor starts rasterizing next raster line (note that the CRTC remains on the current scan line for a few more characters).
                 // DISPLAY_ENABLED signal is still OFF, which means the left border is starting to be rasterized.
                 m_hSyncState = false;
+                m_hsc = 0;
                 // Notify the Gate Array that HSYNC's falling edge just occured. The Gate Array uses HSYNC and VSYNC to generate interrupts.
                 GetMachine()->GetGateArray()->OnCrtcHSyncEnd();
             }
@@ -219,8 +219,6 @@ namespace CPC {
     */
     void CCrtc::UpdateVertical()
     {
-        bool atEndOfCrtcFrame = false;
-
         if (m_vtac <= 0)      // If *not* currently adding extra scan lines at the end of the current CRTC frame...
         {
             // Advance 1 scan line.
@@ -242,8 +240,7 @@ namespace CPC {
             }
 
             // Is it time to advance to the next character row?
-            cpcByte scanLinesPerRow = m_registers[MAXIMUM_SCAN_LINE_ADDRESS] + 1;
-            if (m_vlc == scanLinesPerRow)
+            if (m_vlc == m_registers[MAXIMUM_SCAN_LINE_ADDRESS] + 1)
             {
                 // Advance 1 character row.
                 m_vcc = (m_vcc + 1) & 0x7F;   // VCC is a 7-bit counter, e.g. it wraps around after 127.
@@ -251,32 +248,16 @@ namespace CPC {
                 m_currentAddress.ra = 0;
                 m_vlc = 0;
 
-                // Update signals depending on where we are in the frame.
-                bool atVerticalDisplayed = (m_vcc == m_registers[VERTICAL_DISPLAYED]);
-                bool atVerticalTotal = (m_vcc == (m_registers[VERTICAL_TOTAL] + 1));
-                // HACK - If R7 (Vertical Sync Position) == 0, force it to happen at the same time as R4 + 1 (Vertical Total) so that VSYNC goes active and later inactive properly.
-                bool atVerticalSyncStart = (m_registers[VERTICAL_SYNC_POSITION] != 0 ? m_vcc == m_registers[VERTICAL_SYNC_POSITION] : atVerticalTotal);
-
-                if (atVerticalDisplayed)
+                // Check for end of displayed area
+                if (m_vcc == m_registers[VERTICAL_DISPLAYED])
                 {
                     // Disable display.
                     m_displayEnabledV = false;
                 }
 
-                if (atVerticalSyncStart)    // At VSYNC rising edge?
-                {
-                    // Monitor starts moving its beam to the beginning of top raster line.
-                    m_vSyncState = true;
-                    m_vsc = (m_registers[SYNC_WIDTHS] & 0xF0) >> 4;
-                    if (m_vsc == 0)
-                    {
-                        m_vsc = 16;
-                    }
-                    // Notify the Gate Array that VSYNC's rising edge just occured.
-                    GetMachine()->GetGateArray()->OnCrtcVSyncBegin();
-                }
-
-                if (atVerticalTotal)    // At the end of current CRTC frame?
+                // Check for end of a CRTC frame
+                cpcByte verticalTotal = m_registers[VERTICAL_TOTAL] + 1;
+                if (m_vcc == verticalTotal)    // At the end of current CRTC frame?
                 {
                     // If Vertical Total Adjust (R5) > 0, we need to add a few extra scan lines before ending the current CRTC frame.
                     if (m_registers[VERTICAL_TOTAL_ADJUST] > 0)
@@ -287,7 +268,24 @@ namespace CPC {
                     else
                     {
                         // End current CRTC frame.
-                        atEndOfCrtcFrame = true;
+                        HandleEndOfFrame();
+                    }
+                }
+
+                // Check for VSYNC start
+                if (!m_vSyncState)
+                {
+                    if (m_vcc == m_registers[VERTICAL_SYNC_POSITION])    // At VSYNC rising edge?
+                    {
+                        // Monitor starts moving its beam to the beginning of top raster line.
+                        m_vSyncState = true;
+                        m_vsc = (m_registers[SYNC_WIDTHS] & 0xF0) >> 4;
+                        if (m_vsc == 0)
+                        {
+                            m_vsc = 16;
+                        }
+                        // Notify the Gate Array that VSYNC's rising edge just occured.
+                        GetMachine()->GetGateArray()->OnCrtcVSyncBegin();
                     }
                 }
             }
@@ -299,19 +297,22 @@ namespace CPC {
             if (m_vtac == 0)
             {
                 // End current CRTC frame.
-                atEndOfCrtcFrame = true;
+                HandleEndOfFrame();
             }
         }
+    }
 
-        // Is it time to end the current CRTC frame?
-        if (atEndOfCrtcFrame)
-        {
-            // At this point, monitor raster is right past the top border vertically and right past the left border horizontally.
-            // Re-enable display.
-            m_displayEnabledV = true;
-            m_vcc = 0;
-            m_currentAddress.ma = (m_registers[START_ADDRESS_HIGH] << 8) | m_registers[START_ADDRESS_LOW];
-        }
+    //----------------------------------------------------------------------------
+    /**
+    **
+    */
+    void CCrtc::HandleEndOfFrame()
+    {
+        // At this point, monitor raster is right past the top border vertically and right past the left border horizontally.
+        // Re-enable display.
+        m_displayEnabledV = true;
+        m_vcc = 0;
+        m_currentAddress.ma = (m_registers[START_ADDRESS_HIGH] << 8) | m_registers[START_ADDRESS_LOW];
     }
 
     //----------------------------------------------------------------------------
