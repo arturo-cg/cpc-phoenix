@@ -88,8 +88,9 @@ namespace CPC {
         /** Returns the current memory address. */
         const GeneratedAddress& GetCurrentAddress() const { return m_currentAddress; }
 
-        /** We are notified that another subsytem is trying to write a byte to us.
-        *** Usually it's the CPU through an OUT instruction. */
+        /** We are notified that the machine is trying to read a byte from this subsystem. */
+        virtual bool RespondToReadPortRequest(cpcWord port, cpcByte* outValue);
+        /** We are notified that another subsytem is trying to write a byte to us. */
         virtual void RespondToWritePortRequest(cpcWord port, cpcByte value);
 
         /** Runs the CRTC for the given number of cycles. */
@@ -105,6 +106,7 @@ namespace CPC {
         void FreeVars();
 
         void SelectRegister(ERegister reg);
+        cpcByte ReadSelectedRegister() const;
         void WriteSelectedRegister(cpcByte value);
 
         void UpdateHorizontal();

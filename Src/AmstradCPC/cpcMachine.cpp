@@ -145,10 +145,10 @@ namespace CPC {
         {
             if (!GetPpi()->RespondToReadPortRequest(nPort, &nRet))
             {
-                //if ( !GetDEVICE3()->RespondToReadPortRequest(nPort, &nRet) )
+                if (!GetCrtc()->RespondToReadPortRequest(nPort, &nRet))
                 {
-                    // No device has responded to the request - Return default value
-                    // TODO - What value does the real CPC return in this case?
+                    // No device has responded to the request.
+                    // Pull-up resistors bring the bus to a high state, so the default value is 0xFF.
                     nRet = 0xFF;
                 }
             }

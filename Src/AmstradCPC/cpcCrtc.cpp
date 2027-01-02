@@ -16,7 +16,7 @@ namespace CPC {
         0xFF,   // R0
         0xFF,   // R1
         0xFF,   // R2
-        0x0F,   // R3 -- TODO: Depending on the CRTC type, this could be 0xFF too.
+        0xFF,   // R3 -- TODO: Depending on the CRTC type, this can be either 0x0F or 0xFF.
         0x7F,   // R4
         0x1F,   // R5
         0x7F,   // R6
@@ -56,6 +56,8 @@ namespace CPC {
         m_vlc = 0;
         m_vtac = 0;
         m_vsc = 0;
+        m_currentAddress.ma = 0;
+        m_currentAddress.ra = 0;
         m_displayEnabledH = true;
         m_displayEnabledV = true;
         m_hSyncState = false;
@@ -114,10 +116,16 @@ namespace CPC {
     */
     void CCrtc::SelectRegister(ERegister reg)
     {
-        if (reg != INVALID_REGISTER)
-        {
-            m_selectedRegister = reg;
-        }
+        m_selectedRegister = (ERegister)(reg & 0x1F);
+    }
+
+    //----------------------------------------------------------------------------
+    /**
+    **
+    */
+    cpcByte CCrtc::ReadSelectedRegister() const
+    {
+        return (m_selectedRegister < NUM_REGISTERS ? m_registers[m_selectedRegister] : 0);
     }
 
     //----------------------------------------------------------------------------
@@ -126,8 +134,10 @@ namespace CPC {
     */
     void CCrtc::WriteSelectedRegister(cpcByte value)
     {
-        KMASSERT(m_selectedRegister < NUM_REGISTERS);
-        m_registers[m_selectedRegister] = value & s_registerMasks[m_selectedRegister];
+        if (m_selectedRegister < NUM_REGISTERS)
+        {
+            m_registers[m_selectedRegister] = value & s_registerMasks[m_selectedRegister];
+        }
     }
 
     //----------------------------------------------------------------------------
@@ -319,6 +329,59 @@ namespace CPC {
     /**
     **
     */
+    bool CCrtc::RespondToReadPortRequest(cpcWord port, cpcByte* outValue)
+    {
+        KMASSERT(outValue != nullptr);
+
+        bool bRet = false;
+
+        //
+        // CRTC port --> Bit 14 == 0
+        //
+
+        // CRTC port?
+        if (!(port & 0x4000))    // If bit 14 is cleared...
+        {
+            // Bits 9,8 select the function:
+            //   1,0 --> Depends on the CRTC type - CRTC types 0/2: ??? (&FF on the CPC), CRTC type 1: Read Status Register, CRTC types 3/4: Read from selected internal 6845 register
+            //   1,1 --> Read from selected internal 6845 register
+
+            int function;
+            function = (port & 0x0300) >> 8;
+            switch (function)
+            {
+                // CRTC types 0/2: The CRTC doesn't respond and leaves the data bus floating. On the CPC, &FF is always read thanks to the pull-up resistors.
+                // CRTC type 1: Read Status Register
+                // CRTC types 3/4: Read from selected internal 6845 register
+                case 2:
+                {
+                    //
+                    // TODO: Implement CRTC type 1, 3 and 4 behavior.
+                    //
+                    break;    // Don't respond; CMachine will return &FF.
+                }
+
+                // Read from selected internal 6845 register
+                case 3:
+                {
+                    // The commented-out line is the correct one. However, it makes the Batman Forever demo to identify the CRTC type as 0, which is correct,
+                    // but CPCPhoenix doesn't emulate it properly yet. So, for now, we return &FF to make the demo think it's a CRTC type 4, which mostly works.
+                    // TODO: Fix CRTC type 0 behavior.
+                    //////*outValue = ((m_selectedRegister >= START_ADDRESS_HIGH) && (m_selectedRegister <= START_ADDRESS_LOW) ? ReadSelectedRegister() : 0x00);
+                    *outValue = 0xFF;
+                    bRet = true;
+                    break;
+                }
+            }
+        }
+
+        return bRet;
+    }
+
+    //----------------------------------------------------------------------------
+    /**
+    **
+    */
     void CCrtc::RespondToWritePortRequest(cpcWord port, cpcByte value)
     {
         //
@@ -331,19 +394,13 @@ namespace CPC {
             // Bits 9,8 select the function:
             //   0,0 --> Register select
             //   0,1 --> Register write
-            //   1,0 --> *Read-only* (depends on the model of the 6845 chip)
-            //   1,1 --> *Read-only* (depends on the model of the 6845 chip)
 
             switch ((port & 0x0300) >> 8)
             {
                 // Register select
-                case 0:     SelectRegister(value < NUM_REGISTERS ? (ERegister)value : INVALID_REGISTER); break;
-                    // Register write
-                case 1:     WriteSelectedRegister(value); break;
-                    // *Read-only* (depends on the model of the 6845 chip)
-                case 2:     /* ... */; break;
-                    // *Read-only* (depends on the model of the 6845 chip)
-                case 3:     /* ... */; break;
+                case 0: SelectRegister((ERegister)value); break;
+                // Register write
+                case 1: WriteSelectedRegister(value); break;
             }
         }
     }
